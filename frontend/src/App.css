@@ -1,34 +1,226 @@
-.App-logo {
-    height: 40vmin;
-    pointer-events: none;
+/* App-specific styles */
+
+/* Vision board canvas */
+.vision-board-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-    .App-logo {
-        animation: App-logo-spin infinite 20s linear;
-    }
+/* Draggable element on canvas */
+.canvas-element {
+  position: absolute;
+  cursor: move;
+  user-select: none;
 }
 
-.App-header {
-    background-color: #0f0f10;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(10px + 2vmin);
-    color: white;
+.canvas-element.selected {
+  outline: 2px solid #C4A77D;
+  outline-offset: 2px;
 }
 
-.App-link {
-    color: #61dafb;
+/* Take 5 subliminal mode */
+.take5-container {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
 }
 
-@keyframes App-logo-spin {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+.take5-flash {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+
+/* Box breathing circle */
+.breathing-circle {
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  border: 3px solid #C4A77D;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 4s ease-in-out;
+}
+
+.breathing-circle.inhale {
+  transform: scale(1.5);
+}
+
+.breathing-circle.exhale {
+  transform: scale(0.8);
+}
+
+/* Wheel of life */
+.wheel-segment {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.wheel-segment:hover {
+  opacity: 0.8;
+}
+
+/* Audio player waveform */
+.waveform-bar {
+  width: 3px;
+  background: #C4A77D;
+  border-radius: 2px;
+  transition: height 0.1s ease;
+}
+
+/* Menu sidebar */
+.menu-sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 280px;
+  z-index: 50;
+}
+
+[dir="ltr"] .menu-sidebar {
+  left: 0;
+}
+
+[dir="rtl"] .menu-sidebar {
+  right: 0;
+}
+
+/* Card hover effect */
+.card-hover {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.card-hover:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+}
+
+/* Input focus glow */
+input:focus, textarea:focus {
+  box-shadow: 0 0 0 2px rgba(196, 167, 125, 0.2);
+}
+
+/* Manifestation timer ring */
+.manifestation-ring {
+  stroke-dasharray: 440;
+  stroke-dashoffset: 440;
+  transition: stroke-dashoffset 1s linear;
+}
+
+/* Page transitions */
+.page-enter {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+.page-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.page-exit {
+  opacity: 1;
+}
+
+.page-exit-active {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+/* Loading spinner */
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #24221F;
+  border-top-color: #C4A77D;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Tooltip */
+.tooltip-content {
+  background: #141311;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #F5F0E6;
+}
+
+/* Modal backdrop */
+.modal-backdrop {
+  background: rgba(10, 9, 8, 0.8);
+  backdrop-filter: blur(8px);
+}
+
+/* Reminder card */
+.reminder-card {
+  border-left: 3px solid #C4A77D;
+}
+
+[dir="rtl"] .reminder-card {
+  border-left: none;
+  border-right: 3px solid #C4A77D;
+}
+
+/* Action step checkbox */
+.action-checkbox {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #3A3733;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.action-checkbox:checked {
+  background: #C4A77D;
+  border-color: #C4A77D;
+}
+
+.action-checkbox:checked::after {
+  content: '✓';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0A0908;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+/* Frequency card */
+.frequency-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.frequency-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #C4A77D, transparent);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.frequency-card:hover::before {
+  opacity: 1;
 }
