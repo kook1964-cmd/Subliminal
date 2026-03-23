@@ -1,0 +1,172 @@
+{
+  "theme": "dark",
+  "archetype": "Organic & Earthy mixed with Jewel & Luxury (Warm Obsidian & Desert Sand)",
+  "typography": {
+    "fonts": [
+      {
+        "role": "headings",
+        "english": "Cormorant Garamond",
+        "arabic": "Amiri",
+        "css_class": "font-serif"
+      },
+      {
+        "role": "body",
+        "english": "Outfit",
+        "arabic": "Tajawal",
+        "css_class": "font-sans"
+      }
+    ],
+    "rules": [
+      "Use 'tracking-tight' or 'tracking-tighter' for English headings > 32px.",
+      "Use 'leading-relaxed' for body text to improve readability during meditative states.",
+      "Never use bold ('font-bold') for large headings; use 'font-light' (300) or 'font-normal' (400) for a premium, editorial feel.",
+      "Import fonts from Google Fonts in index.html or global css."
+    ]
+  },
+  "colors": {
+    "background": "#0A0908",
+    "foreground": "#F5F0E6",
+    "card": "#141311",
+    "card_foreground": "#F5F0E6",
+    "primary": "#C4A77D",
+    "primary_foreground": "#0A0908",
+    "secondary": "#24221F",
+    "secondary_foreground": "#E6E0D3",
+    "muted": "#24221F",
+    "muted_foreground": "#8A857A",
+    "accent": "#2A2723",
+    "accent_foreground": "#C4A77D",
+    "border": "rgba(255, 255, 255, 0.05)",
+    "ring": "#C4A77D"
+  },
+  "visual_enhancers": {
+    "surfaces": [
+      "Cards: Use Flat Solid background '#141311' with a subtle 1px border 'border-white/5'. NO default shadows in dark mode.",
+      "Glassmorphism: Use for sticky headers and the audio player on the Vision Board. 'bg-black/40 backdrop-blur-2xl border-t border-white/10'.",
+      "Textures: Overlay a very subtle SVG noise/grain over the main background to prevent it from feeling like 'digital flat black'."
+    ],
+    "shapes": [
+      "Avoid sharp corners for standard containers. Use 'rounded-2xl' or 'rounded-3xl' to mimic organic shapes like pebbles or pottery.",
+      "Buttons should be pill-shaped ('rounded-full')."
+    ]
+  },
+  "component_guidelines": {
+    "Inner_Voice_Onboarding": {
+      "layout": "Centered, immersive, distraction-free. Text fades in slowly.",
+      "interactions": "Tap anywhere to continue, or auto-advance after 5 seconds per phrase.",
+      "feel": "Like taking a deep breath."
+    },
+    "Wheel_of_Life": {
+      "layout": "A beautifully rendered circular radar chart. Do not use generic grid lines.",
+      "visuals": "Use Recharts with custom SVG markers, or an interactive SVG circle using Framer Motion."
+    },
+    "Vision_Boards": {
+      "dashboard_layout": "Bento Grid protocol Mode A. Asymmetrical image-heavy cards representing different boards.",
+      "editor_layout": "Full-screen canvas. Toolbar floating at the bottom using Crystal Glassmorphism. Allow absolute positioning of text/images.",
+      "audio_layer": "A minimalist audio player pinned to the bottom right with a waveform visualizer or spinning record aesthetic."
+    },
+    "Take_5_Subliminal": {
+      "layout": "Pure black screen ('#000000'). Absolute minimal UI.",
+      "interactions": "Rapidly flashing images and affirmations (50ms - 100ms duration) interspersed with black screen. Use Framer Motion AnimatePresence.",
+      "feel": "Subconscious reprogramming, hypnotic."
+    },
+    "Box_Breathing": {
+      "layout": "Centered glowing SVG circle or square that expands and contracts.",
+      "animation": "4s inhale (expand), 4s hold, 4s exhale (contract), 4s hold. Map standard Framer Motion 'ease' to this timing."
+    },
+    "68_Second_Manifestation": {
+      "layout": "Cinematic. A slow countdown timer (68s) surrounded by ambient moving particles (TSParticles).",
+      "visuals": "Deep focus state. The user just stares at their core affirmation."
+    }
+  },
+  "grids_and_layouts": {
+    "spacing": "Generous Spacing Philosophy. Use 'p-8', 'p-12', 'gap-8' extensively to create sacred empty space. Do not cram elements.",
+    "alignment": "Prioritize optical alignment. Content should breathe.",
+    "RTL_support": "CRITICAL: You must use Tailwind Logical Properties: 'ps-', 'pe-', 'ms-', 'me-', 'text-start', 'text-end', 'border-s', 'border-e'. Do NOT use 'pl-', 'pr-', 'ml-', 'mr-'. Ensure the layout flips flawlessly when switching to Arabic."
+  },
+  "motion_and_interactions": {
+    "transitions": "Use slow, smooth easing. 'transition-all duration-500 ease-in-out' for layout shifts.",
+    "hover_states": "Buttons lift slightly ('-translate-y-1') and glow ('shadow-[0_0_15px_rgba(196,167,125,0.3)]').",
+    "page_load": "Fade pages in. No abrupt snaps."
+  },
+  "accessibility_and_rtl": {
+    "RTL_strategy": "The entire app must wrap in a direction provider based on language. In RTL mode, back arrows must flip (use 'rtl:rotate-180' on Lucide icons).",
+    "contrast": "Ensure primary text '#F5F0E6' has a high contrast ratio against '#0A0908'.",
+    "motion_accessibility": "Provide an option to disable flashing in 'Take 5' mode for photosensitive users."
+  },
+  "media": {
+    "image_urls": [
+      {
+        "url": "https://images.unsplash.com/photo-1721943351594-179ded3c4ebb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODh8MHwxfHNlYXJjaHw0fHx6ZW4lMjBzYW5kJTIwZ2FyZGVuJTIwbWluaW1hbHxlbnwwfHx8fDE3NzQzMDg0MzZ8MA&ixlib=rb-4.1.0&q=85",
+        "category": "Backgrounds / Empty States",
+        "description": "Minimalist zen sand garden with circular design, perfect for grounding users in onboarding or empty dashboards."
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1773357830140-74e30dc0e660?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwyfHxhYnN0cmFjdCUyMHdhdGVyJTIwcmlwcGxlcyUyMG1hY3JvfGVufDB8fHx8MTc3NDMwODQzOHww&ixlib=rb-4.1.0&q=85",
+        "category": "Manifestation / Breathing Mode Background",
+        "description": "Abstract water ripples. Use this as a blurred, darkening background for the 68-second manifestation or box breathing to induce calm."
+      },
+      {
+        "url": "https://images.pexels.com/photos/6712373/pexels-photo-6712373.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "category": "Vision Board Samples / Auth Banner",
+        "description": "Serene silhouette of a woman gazing at the ocean sunset. Ideal for the main login screen banner or default vision board cover."
+      },
+      {
+        "url": "https://images.pexels.com/photos/1329711/pexels-photo-1329711.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "category": "Vision Board Elements / Aesthetic",
+        "description": "Luxurious modern bedroom with plants and soft lighting. Good for vision board item placeholders."
+      }
+    ]
+  },
+  "3d_libraries_and_steps": {
+    "recommendations": [
+      {
+        "library": "framer-motion",
+        "purpose": "Essential for the Box Breathing ring expansion/contraction, and page transitions.",
+        "install": "yarn add framer-motion"
+      },
+      {
+        "library": "tsparticles",
+        "purpose": "To create the ambient floating energy particles in the 68-Second Manifestation screen.",
+        "install": "yarn add @tsparticles/react @tsparticles/slim"
+      },
+      {
+        "library": "lucide-react",
+        "purpose": "For elegant, minimal iconography throughout the app. Already installed in shadcn."
+      }
+    ]
+  },
+  "instructions_to_main_agent": {
+    "setup": [
+      "Configure Tailwind to support RTL by ensuring logical properties are used. Add `dir='rtl'` support in HTML tag.",
+      "Set up the color variables in global CSS precisely as defined.",
+      "Import Cormorant Garamond, Amiri, Outfit, and Tajawal from Google Fonts.",
+      "Install framer-motion and tsparticles."
+    ],
+    "execution": [
+      "Build the Auth and Onboarding flow first. It must feel like entering a sacred space. No noisy banners.",
+      "Implement the Vision Board Editor carefully—allow adding text and images onto a canvas.",
+      "For 'Take 5', use a strictly black screen and use framer-motion to flash affirmations/images rapidly.",
+      "Add a global language toggle (EN/AR) that seamlessly switches the document direction and fonts."
+    ]
+  },
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "You tend to converge toward generic, 'on distribution' outputs. In frontend design, this creates what users call the 'AI slop' aesthetic. Avoid this: make creative, distinctive frontends that surprise and delight.",
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients.",
+    "Don't make generic centered layouts, simplistic gradients, and uniform styling.",
+    "Create depth through layered design elements with z-index hierarchy.",
+    "Use glass-morphism effects with backdrop filters (12-24px blur) for floating navs/toolbars.",
+    "You MUST NOT apply universal transition. Eg: 'transition: all'. This results in breaking transforms. Always add transitions for specific interactive elements like button, input excluding transforms.",
+    "You MUST NOT center align the app container, ie do not add '.App { text-align: center; }' in the css file. This disrupts the human natural reading flow of text.",
+    "Always use modern button styles like pill-shaped, or sharp button with interaction animations & color relevant to the app style.",
+    "NEVER: use AI assistant Emoji characters like 🤖🧠💭💡🔮🎯📚🎭🎬🎪🎉🎊🎁🎀🎂🍰🎈🎨🎰💰💵💳🏦💎🪙💸🤑📊📈📉💹🔢🏆🥇 etc for icons.",
+    "Every interaction needs micro-animations - hover states, transitions, parallax effects, and entrance animations. Static = dead.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Subtle grain textures, noise overlays, custom cursors, selection states, and loading animations: separates good from extraordinary.",
+    "All interactive and key informational elements MUST include a 'data-testid' attribute to facilitate robust automated testing.",
+    "Components MUST use named exports (export const ComponentName = ...)",
+    "Pages MUST use default exports (export default function PageName() {...})",
+    "Use sonner for toasts.",
+    "CRITICAL: DO NOT use complete 'transparent' background in header, overlays, any surface that has content under it. Example: Dropdown with transparent background."
+  ]
+}
