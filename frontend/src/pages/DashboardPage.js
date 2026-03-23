@@ -11,6 +11,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from '../components/ui/dialog';
 import {
   AlertDialog,
@@ -44,7 +45,7 @@ export default function DashboardPage() {
   const [creating, setCreating] = useState(false);
 
   const { token } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const navigate = useNavigate();
 
   const fetchBoards = useCallback(async () => {
@@ -263,6 +264,9 @@ export default function DashboardPage() {
           <DialogContent className="bg-[#141311] border-white/10 sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="text-[#F5F0E6]">{t('createNewBoard')}</DialogTitle>
+              <DialogDescription className="text-[#8A857A]">
+                {language === 'ar' ? 'أدخل عنوانًا للوحة الرؤية الجديدة' : 'Enter a title for your new vision board'}
+              </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 pt-4">
               <Input
