@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Button } from '../components/ui/button';
@@ -7,74 +7,83 @@ import { MainLayout } from '../components/MainLayout';
 import { Play, Pause, RotateCcw } from 'lucide-react';
 
 const PHASE_DURATION = 4; // 4 seconds per phase
-const PHASES = [
-  { key: 'inhale', labelEn: 'Inhale', labelAr: 'شهيق' },
-  { key: 'hold1', labelEn: 'Hold', labelAr: 'احتفظ' },
-  { key: 'exhale', labelEn: 'Exhale', labelAr: 'زفير' },
-  { key: 'hold2', labelEn: 'Wait', labelAr: 'انتظر' },
-];
+const TOTAL_CYCLE_TIME = PHASE_DURATION * 4; // 16 seconds per cycle
 
 export default function BoxBreathingPage() {
   const { t, language } = useLanguage();
   
   const [isActive, setIsActive] = useState(false);
-  const [currentPhase, setCurrentPhase] = useState(0);
-  const [secondsInPhase, setSecondsInPhase] = useState(0);
-  const [cycles, setCycles] = useState(4);
-  const [completedCycles, setCompletedCycles] = useState(0);
+  const [totalElapsed, setTotalElapsed] = useState(0);
+  const [targetCycles, setTargetCycles] = useState(4);
   const [useCustomDuration, setUseCustomDuration] = useState(false);
-  const [customDuration, setCustomDuration] = useState(5); // minutes
-  const [elapsedTime, setElapsedTime] = useState(0);
+  const [customDuration, setCustomDuration] = useState(5);
   
-  const timerRef = useRef(null);
+  const intervalRef = useRef(null);
+  const startTimeRef = useRef(null);
 
+  // Calculate current state from total elapsed time
+  const getState = useCallback((elapsed) => {
+    const cyclePosition = elapsed % TOTAL_CYCLE_TIME; // 0-15 seconds within current cycle
+    const phaseIndex = Math.floor(cyclePosition / PHASE_DURATION); // 0, 1, 2, or 3
+    const secondInPhase = (cyclePosition % PHASE_DURATION) + 1; // 1, 2, 3, or 4
+    const completedCycles = Math.floor(elapsed / TOTAL_CYCLE_TIME);
+    
+    return { phaseIndex, secondInPhase, completedCycles };
+  }, []);
+
+  const state = getState(totalElapsed);
+  
+  const phaseLabels = [
+    { en: 'Inhale', ar: 'شهيق' },
+    { en: 'Hold', ar: 'احتفظ' },
+    { en: 'Exhale', ar: 'زفير' },
+    { en: 'Wait', ar: 'انتظر' },
+  ];
+
+  // Timer effect
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive) {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      return;
+    }
 
-    timerRef.current = setInterval(() => {
-      setSecondsInPhase(prev => {
-        const next = prev + 1;
-        if (next >= PHASE_DURATION) {
-          // Move to next phase
-          setCurrentPhase(phase => {
-            const nextPhase = (phase + 1) % 4;
-            if (nextPhase === 0) {
-              // Completed a full cycle
-              setCompletedCycles(c => {
-                const newCount = c + 1;
-                if (!useCustomDuration && newCount >= cycles) {
-                  setIsActive(false);
-                }
-                return newCount;
-              });
-            }
-            return nextPhase;
-          });
-          return 0;
-        }
-        return next;
-      });
+    startTimeRef.current = Date.now() - (totalElapsed * 1000);
+
+    intervalRef.current = setInterval(() => {
+      const now = Date.now();
+      const elapsed = Math.floor((now - startTimeRef.current) / 1000);
       
-      setElapsedTime(prev => {
-        const next = prev + 1;
-        if (useCustomDuration && next >= customDuration * 60) {
-          setIsActive(false);
-        }
-        return next;
-      });
-    }, 1000);
+      setTotalElapsed(elapsed);
+      
+      // Check stopping conditions
+      const currentState = getState(elapsed);
+      
+      if (!useCustomDuration && currentState.completedCycles >= targetCycles) {
+        setIsActive(false);
+        return;
+      }
+      
+      if (useCustomDuration && elapsed >= customDuration * 60) {
+        setIsActive(false);
+        return;
+      }
+    }, 100); // Update every 100ms for smoother display
 
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
     };
-  }, [isActive, cycles, useCustomDuration, customDuration]);
+  }, [isActive, targetCycles, useCustomDuration, customDuration, getState, totalElapsed]);
 
   const startBreathing = () => {
+    setTotalElapsed(0);
+    startTimeRef.current = Date.now();
     setIsActive(true);
-    setCurrentPhase(0);
-    setSecondsInPhase(0);
-    setCompletedCycles(0);
-    setElapsedTime(0);
   };
 
   const stopBreathing = () => {
@@ -83,35 +92,20 @@ export default function BoxBreathingPage() {
 
   const resetBreathing = () => {
     setIsActive(false);
-    setCurrentPhase(0);
-    setSecondsInPhase(0);
-    setCompletedCycles(0);
-    setElapsedTime(0);
+    setTotalElapsed(0);
   };
 
-  const formatTime = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  const formatTime = (secs) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
-  const getPhaseLabel = () => {
-    const phase = PHASES[currentPhase];
-    return language === 'ar' ? phase.labelAr : phase.labelEn;
-  };
+  const currentPhase = phaseLabels[state.phaseIndex];
+  const phaseLabel = language === 'ar' ? currentPhase.ar : currentPhase.en;
 
-  // Calculate progress for each side of the box (0-100)
-  const getProgress = () => {
-    const progressInPhase = ((secondsInPhase + 1) / PHASE_DURATION) * 100;
-    return {
-      top: currentPhase === 0 ? progressInPhase : currentPhase > 0 ? 100 : 0,
-      right: currentPhase === 1 ? progressInPhase : currentPhase > 1 ? 100 : 0,
-      bottom: currentPhase === 2 ? progressInPhase : currentPhase > 2 ? 100 : 0,
-      left: currentPhase === 3 ? progressInPhase : 0,
-    };
-  };
-
-  const progress = getProgress();
+  // Progress for current phase side (0-100%)
+  const progress = isActive ? (state.secondInPhase / PHASE_DURATION) * 100 : 0;
 
   return (
     <MainLayout>
@@ -131,99 +125,89 @@ export default function BoxBreathingPage() {
 
         {/* Box Breathing Visualization */}
         <div className="relative w-72 h-72 sm:w-80 sm:h-80 mb-8">
-          {/* The Box Container */}
           <div className="absolute inset-0">
             {/* Background Box */}
             <div className="absolute inset-4 border-2 border-[#24221F] rounded-lg" />
             
-            {/* Progress Lines */}
+            {/* Progress Lines SVG */}
             <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100">
-              {/* Top line - Inhale */}
-              <line
-                x1="10" y1="10" x2="90" y2="10"
-                stroke="#24221F"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <motion.line
-                x1="10" y1="10" 
-                x2={10 + (80 * progress.top / 100)} 
-                y2="10"
-                stroke={currentPhase === 0 ? "#C4A77D" : "#4A4743"}
-                strokeWidth="3"
-                strokeLinecap="round"
-                initial={false}
-              />
+              {/* Base lines */}
+              <line x1="10" y1="10" x2="90" y2="10" stroke="#24221F" strokeWidth="2" strokeLinecap="round" />
+              <line x1="90" y1="10" x2="90" y2="90" stroke="#24221F" strokeWidth="2" strokeLinecap="round" />
+              <line x1="90" y1="90" x2="10" y2="90" stroke="#24221F" strokeWidth="2" strokeLinecap="round" />
+              <line x1="10" y1="90" x2="10" y2="10" stroke="#24221F" strokeWidth="2" strokeLinecap="round" />
               
-              {/* Right line - Hold */}
-              <line
-                x1="90" y1="10" x2="90" y2="90"
-                stroke="#24221F"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <motion.line
-                x1="90" y1="10" 
-                x2="90" 
-                y2={10 + (80 * progress.right / 100)}
-                stroke={currentPhase === 1 ? "#C4A77D" : "#4A4743"}
-                strokeWidth="3"
-                strokeLinecap="round"
-                initial={false}
-              />
+              {/* Completed phase lines (dimmer gold) */}
+              {state.phaseIndex > 0 && (
+                <line x1="10" y1="10" x2="90" y2="10" stroke="#5A5650" strokeWidth="3" strokeLinecap="round" />
+              )}
+              {state.phaseIndex > 1 && (
+                <line x1="90" y1="10" x2="90" y2="90" stroke="#5A5650" strokeWidth="3" strokeLinecap="round" />
+              )}
+              {state.phaseIndex > 2 && (
+                <line x1="90" y1="90" x2="10" y2="90" stroke="#5A5650" strokeWidth="3" strokeLinecap="round" />
+              )}
               
-              {/* Bottom line - Exhale (right to left) */}
-              <line
-                x1="90" y1="90" x2="10" y2="90"
-                stroke="#24221F"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <motion.line
-                x1="90" y1="90" 
-                x2={90 - (80 * progress.bottom / 100)} 
-                y2="90"
-                stroke={currentPhase === 2 ? "#C4A77D" : "#4A4743"}
-                strokeWidth="3"
-                strokeLinecap="round"
-                initial={false}
-              />
-              
-              {/* Left line - Wait (bottom to top) */}
-              <line
-                x1="10" y1="90" x2="10" y2="10"
-                stroke="#24221F"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <motion.line
-                x1="10" y1="90" 
-                x2="10" 
-                y2={90 - (80 * progress.left / 100)}
-                stroke={currentPhase === 3 ? "#C4A77D" : "#4A4743"}
-                strokeWidth="3"
-                strokeLinecap="round"
-                initial={false}
-              />
+              {/* Active phase progress line (bright gold) */}
+              {state.phaseIndex === 0 && isActive && (
+                <line
+                  x1="10" y1="10"
+                  x2={10 + (80 * progress / 100)}
+                  y2="10"
+                  stroke="#C4A77D"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              )}
+              {state.phaseIndex === 1 && isActive && (
+                <line
+                  x1="90" y1="10"
+                  x2="90"
+                  y2={10 + (80 * progress / 100)}
+                  stroke="#C4A77D"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              )}
+              {state.phaseIndex === 2 && isActive && (
+                <line
+                  x1="90" y1="90"
+                  x2={90 - (80 * progress / 100)}
+                  y2="90"
+                  stroke="#C4A77D"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              )}
+              {state.phaseIndex === 3 && isActive && (
+                <line
+                  x1="10" y1="90"
+                  x2="10"
+                  y2={90 - (80 * progress / 100)}
+                  stroke="#C4A77D"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              )}
 
               {/* Corner dots */}
-              <circle cx="10" cy="10" r="3" fill={currentPhase >= 0 ? "#C4A77D" : "#24221F"} />
-              <circle cx="90" cy="10" r="3" fill={currentPhase >= 1 ? "#C4A77D" : "#24221F"} />
-              <circle cx="90" cy="90" r="3" fill={currentPhase >= 2 ? "#C4A77D" : "#24221F"} />
-              <circle cx="10" cy="90" r="3" fill={currentPhase >= 3 ? "#C4A77D" : "#24221F"} />
+              <circle cx="10" cy="10" r="4" fill={isActive ? "#C4A77D" : "#24221F"} />
+              <circle cx="90" cy="10" r="4" fill={state.phaseIndex >= 1 ? "#C4A77D" : "#24221F"} />
+              <circle cx="90" cy="90" r="4" fill={state.phaseIndex >= 2 ? "#C4A77D" : "#24221F"} />
+              <circle cx="10" cy="90" r="4" fill={state.phaseIndex >= 3 ? "#C4A77D" : "#24221F"} />
             </svg>
 
-            {/* Phase Labels on each side */}
-            <div className="absolute -top-8 left-1/2 -translate-x-1/2 text-sm text-[#8A857A]">
+            {/* Phase Labels */}
+            <div className={`absolute -top-8 left-1/2 -translate-x-1/2 text-sm font-medium transition-colors ${state.phaseIndex === 0 && isActive ? 'text-[#C4A77D]' : 'text-[#5A5650]'}`}>
               {language === 'ar' ? 'شهيق' : 'Inhale'}
             </div>
-            <div className="absolute top-1/2 -right-16 -translate-y-1/2 text-sm text-[#8A857A]">
+            <div className={`absolute top-1/2 -right-16 -translate-y-1/2 text-sm font-medium transition-colors ${state.phaseIndex === 1 && isActive ? 'text-[#C4A77D]' : 'text-[#5A5650]'}`}>
               {language === 'ar' ? 'احتفظ' : 'Hold'}
             </div>
-            <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 text-sm text-[#8A857A]">
+            <div className={`absolute -bottom-8 left-1/2 -translate-x-1/2 text-sm font-medium transition-colors ${state.phaseIndex === 2 && isActive ? 'text-[#C4A77D]' : 'text-[#5A5650]'}`}>
               {language === 'ar' ? 'زفير' : 'Exhale'}
             </div>
-            <div className="absolute top-1/2 -left-14 -translate-y-1/2 text-sm text-[#8A857A]">
+            <div className={`absolute top-1/2 -left-14 -translate-y-1/2 text-sm font-medium transition-colors ${state.phaseIndex === 3 && isActive ? 'text-[#C4A77D]' : 'text-[#5A5650]'}`}>
               {language === 'ar' ? 'انتظر' : 'Wait'}
             </div>
 
@@ -231,30 +215,29 @@ export default function BoxBreathingPage() {
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               {isActive ? (
                 <>
-                  {/* Current Count */}
                   <AnimatePresence mode="wait">
                     <motion.span
-                      key={secondsInPhase}
+                      key={`${state.phaseIndex}-${state.secondInPhase}`}
                       initial={{ opacity: 0, scale: 0.5 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.5 }}
-                      transition={{ duration: 0.2 }}
+                      transition={{ duration: 0.15 }}
                       className="text-7xl sm:text-8xl font-light text-[#C4A77D]"
                     >
-                      {secondsInPhase + 1}
+                      {state.secondInPhase}
                     </motion.span>
                   </AnimatePresence>
                   
-                  {/* Phase Label */}
                   <AnimatePresence mode="wait">
                     <motion.span
-                      key={currentPhase}
+                      key={state.phaseIndex}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -10 }}
+                      transition={{ duration: 0.2 }}
                       className="text-xl text-[#F5F0E6] mt-2"
                     >
-                      {getPhaseLabel()}
+                      {phaseLabel}
                     </motion.span>
                   </AnimatePresence>
                 </>
@@ -275,11 +258,11 @@ export default function BoxBreathingPage() {
             className="flex gap-8 mb-8"
           >
             <div className="text-center">
-              <p className="text-2xl text-[#C4A77D]">{completedCycles}</p>
+              <p className="text-2xl text-[#C4A77D]">{state.completedCycles}</p>
               <p className="text-sm text-[#8A857A]">{t('cycles')}</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl text-[#C4A77D] font-mono">{formatTime(elapsedTime)}</p>
+              <p className="text-2xl text-[#C4A77D] font-mono">{formatTime(totalElapsed)}</p>
               <p className="text-sm text-[#8A857A]">{t('duration')}</p>
             </div>
           </motion.div>
@@ -296,17 +279,13 @@ export default function BoxBreathingPage() {
             <div className="flex gap-2 p-1 bg-[#141311] rounded-xl">
               <button
                 onClick={() => setUseCustomDuration(false)}
-                className={`flex-1 py-3 rounded-lg transition-all ${
-                  !useCustomDuration ? 'bg-[#C4A77D]/20 text-[#C4A77D]' : 'text-[#8A857A]'
-                }`}
+                className={`flex-1 py-3 rounded-lg transition-all ${!useCustomDuration ? 'bg-[#C4A77D]/20 text-[#C4A77D]' : 'text-[#8A857A]'}`}
               >
                 {t('cycles')}
               </button>
               <button
                 onClick={() => setUseCustomDuration(true)}
-                className={`flex-1 py-3 rounded-lg transition-all ${
-                  useCustomDuration ? 'bg-[#C4A77D]/20 text-[#C4A77D]' : 'text-[#8A857A]'
-                }`}
+                className={`flex-1 py-3 rounded-lg transition-all ${useCustomDuration ? 'bg-[#C4A77D]/20 text-[#C4A77D]' : 'text-[#8A857A]'}`}
               >
                 {t('duration')}
               </button>
@@ -318,14 +297,14 @@ export default function BoxBreathingPage() {
                 <>
                   <div className="flex items-center justify-between mb-4">
                     <label className="text-sm text-[#8A857A]">{t('cycles')}</label>
-                    <span className="text-lg text-[#C4A77D]">{cycles}</span>
+                    <span className="text-lg text-[#C4A77D]">{targetCycles}</span>
                   </div>
                   <Slider
-                    value={[cycles]}
+                    value={[targetCycles]}
                     min={1}
                     max={20}
                     step={1}
-                    onValueChange={(value) => setCycles(value[0])}
+                    onValueChange={(value) => setTargetCycles(value[0])}
                     data-testid="cycles-slider"
                   />
                 </>
@@ -349,11 +328,19 @@ export default function BoxBreathingPage() {
 
             {/* Breathing Pattern Info */}
             <div className="p-4 bg-[#141311] rounded-2xl">
-              <p className="text-center text-sm text-[#8A857A]">
-                {language === 'ar' 
-                  ? '4 ثوانٍ شهيق → 4 ثوانٍ احتفظ → 4 ثوانٍ زفير → 4 ثوانٍ انتظر'
-                  : '4s Inhale → 4s Hold → 4s Exhale → 4s Wait'}
-              </p>
+              <div className="flex items-center justify-center gap-2 text-sm flex-wrap">
+                <span className="text-[#C4A77D] font-medium">4s</span>
+                <span className="text-[#F5F0E6]">{language === 'ar' ? 'شهيق' : 'Inhale'}</span>
+                <span className="text-[#4A4743]">→</span>
+                <span className="text-[#C4A77D] font-medium">4s</span>
+                <span className="text-[#F5F0E6]">{language === 'ar' ? 'احتفظ' : 'Hold'}</span>
+                <span className="text-[#4A4743]">→</span>
+                <span className="text-[#C4A77D] font-medium">4s</span>
+                <span className="text-[#F5F0E6]">{language === 'ar' ? 'زفير' : 'Exhale'}</span>
+                <span className="text-[#4A4743]">→</span>
+                <span className="text-[#C4A77D] font-medium">4s</span>
+                <span className="text-[#F5F0E6]">{language === 'ar' ? 'انتظر' : 'Wait'}</span>
+              </div>
             </div>
 
             <Button
