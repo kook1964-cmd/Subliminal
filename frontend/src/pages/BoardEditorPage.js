@@ -29,7 +29,6 @@ import {
   Volume2,
   VolumeX,
   Play,
-  Pause,
   Search,
   Upload,
   X,
@@ -52,13 +51,14 @@ const solfeggioFrequencies = [
   { frequency: 963, name: 'Divine Connection', name_ar: 'الاتصال الإلهي' },
 ];
 
-// Zen sounds with free audio URLs
+// Zen sounds - using Web Audio API to generate ambient sounds
+// Since external URLs have CORS issues, we'll generate sounds programmatically
 const zenSounds = [
-  { id: 'ocean', name: 'Ocean Waves', name_ar: 'أمواج المحيط', url: 'https://cdn.pixabay.com/audio/2022/05/13/audio_257112b458.mp3' },
-  { id: 'rain', name: 'Rainfall', name_ar: 'صوت المطر', url: 'https://cdn.pixabay.com/audio/2022/10/30/audio_42a6acde7f.mp3' },
-  { id: 'forest', name: 'Forest Birds', name_ar: 'طيور الغابة', url: 'https://cdn.pixabay.com/audio/2022/03/15/audio_b97e61c833.mp3' },
-  { id: 'meditation', name: 'Meditation Bowl', name_ar: 'وعاء التأمل', url: 'https://cdn.pixabay.com/audio/2024/03/12/audio_3b0fa8c55c.mp3' },
-  { id: 'wind', name: 'Gentle Wind', name_ar: 'نسيم لطيف', url: 'https://cdn.pixabay.com/audio/2022/03/10/audio_4a249295c1.mp3' },
+  { id: 'ocean', name: 'Ocean Waves', name_ar: 'أمواج المحيط', type: 'noise', filter: 'lowpass', freq: 200 },
+  { id: 'rain', name: 'Rainfall', name_ar: 'صوت المطر', type: 'noise', filter: 'highpass', freq: 1000 },
+  { id: 'wind', name: 'Gentle Wind', name_ar: 'نسيم لطيف', type: 'noise', filter: 'bandpass', freq: 400 },
+  { id: 'hum', name: 'Deep Hum', name_ar: 'همهمة عميقة', type: 'tone', freq: 60 },
+  { id: 'drone', name: 'Meditation Drone', name_ar: 'نغمة التأمل', type: 'tone', freq: 136.1 }, // Om frequency
 ];
 
 // Background colors
@@ -67,43 +67,136 @@ const backgroundColors = [
   '#1b2838', '#2d132c', '#192a51', '#3b1c32', '#1e3d59',
 ];
 
-// Audio context for Solfeggio frequencies
+// Audio context for Solfeggio frequencies and ambient sounds
 let audioContext = null;
 let oscillatorNode = null;
 let gainNode = null;
+let noiseNode = null;
+let noiseGain = null;
+let filterNode = null;
 
-const createSolfeggioTone = (frequency) => {
+// Initialize audio context on user interaction
+const initAudioContext = () => {
   if (!audioContext) {
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
   }
-  
-  // Stop any existing tone
-  if (oscillatorNode) {
-    oscillatorNode.stop();
-    oscillatorNode.disconnect();
+  // Resume if suspended (browser autoplay policy)
+  if (audioContext.state === 'suspended') {
+    audioContext.resume();
   }
+  return audioContext;
+};
+
+// Create white noise buffer for ambient sounds
+const createNoiseBuffer = (ctx) => {
+  const bufferSize = ctx.sampleRate * 2; // 2 seconds
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  return buffer;
+};
+
+const createSolfeggioTone = (frequency, vol = 0.3) => {
+  const ctx = initAudioContext();
   
-  oscillatorNode = audioContext.createOscillator();
-  gainNode = audioContext.createGain();
+  // Stop any existing sounds
+  stopAllSounds();
+  
+  oscillatorNode = ctx.createOscillator();
+  gainNode = ctx.createGain();
   
   oscillatorNode.type = 'sine';
-  oscillatorNode.frequency.setValueAtTime(frequency, audioContext.currentTime);
+  oscillatorNode.frequency.setValueAtTime(frequency, ctx.currentTime);
   
-  gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+  gainNode.gain.setValueAtTime(vol, ctx.currentTime);
   
   oscillatorNode.connect(gainNode);
-  gainNode.connect(audioContext.destination);
+  gainNode.connect(ctx.destination);
   
   oscillatorNode.start();
   
-  return oscillatorNode;
+  return true;
 };
 
-const stopSolfeggioTone = () => {
+const createAmbientSound = (sound, vol = 0.3) => {
+  const ctx = initAudioContext();
+  
+  // Stop any existing sounds
+  stopAllSounds();
+  
+  if (sound.type === 'noise') {
+    // Create noise-based ambient sound
+    const noiseBuffer = createNoiseBuffer(ctx);
+    noiseNode = ctx.createBufferSource();
+    noiseNode.buffer = noiseBuffer;
+    noiseNode.loop = true;
+    
+    filterNode = ctx.createBiquadFilter();
+    filterNode.type = sound.filter;
+    filterNode.frequency.setValueAtTime(sound.freq, ctx.currentTime);
+    filterNode.Q.setValueAtTime(1, ctx.currentTime);
+    
+    noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(vol * 0.5, ctx.currentTime);
+    
+    noiseNode.connect(filterNode);
+    filterNode.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    
+    noiseNode.start();
+  } else {
+    // Create tone-based ambient sound (like Om drone)
+    oscillatorNode = ctx.createOscillator();
+    gainNode = ctx.createGain();
+    
+    oscillatorNode.type = 'sine';
+    oscillatorNode.frequency.setValueAtTime(sound.freq, ctx.currentTime);
+    
+    gainNode.gain.setValueAtTime(vol * 0.4, ctx.currentTime);
+    
+    oscillatorNode.connect(gainNode);
+    gainNode.connect(ctx.destination);
+    
+    oscillatorNode.start();
+  }
+  
+  return true;
+};
+
+const stopAllSounds = () => {
   if (oscillatorNode) {
-    oscillatorNode.stop();
-    oscillatorNode.disconnect();
+    try {
+      oscillatorNode.stop();
+      oscillatorNode.disconnect();
+    } catch (e) {}
     oscillatorNode = null;
+  }
+  if (noiseNode) {
+    try {
+      noiseNode.stop();
+      noiseNode.disconnect();
+    } catch (e) {}
+    noiseNode = null;
+  }
+  if (gainNode) {
+    try {
+      gainNode.disconnect();
+    } catch (e) {}
+    gainNode = null;
+  }
+  if (noiseGain) {
+    try {
+      noiseGain.disconnect();
+    } catch (e) {}
+    noiseGain = null;
+  }
+  if (filterNode) {
+    try {
+      filterNode.disconnect();
+    } catch (e) {}
+    filterNode = null;
   }
 };
 
@@ -114,7 +207,6 @@ export default function BoardEditorPage() {
   const { t, language } = useLanguage();
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
-  const audioRef = useRef(null);
 
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -124,7 +216,7 @@ export default function BoardEditorPage() {
   const [backgroundColor, setBackgroundColor] = useState('#0A0908');
   const [backgroundImage, setBackgroundImage] = useState('');
   const [backgroundType, setBackgroundType] = useState('color');
-  const [activeSounds, setActiveSounds] = useState([]);
+  const [activeSound, setActiveSound] = useState(null); // Currently playing sound id
   const [activeFrequency, setActiveFrequency] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -154,7 +246,7 @@ export default function BoardEditorPage() {
       } else {
         setBackgroundColor(response.data.background_value || '#0A0908');
       }
-      setActiveSounds(response.data.sounds || []);
+      // Note: sounds are stored but played on demand, not auto-loaded
     } catch (error) {
       toast.error(t('error'));
       navigate('/dashboard');
@@ -182,20 +274,17 @@ export default function BoardEditorPage() {
     
     return () => {
       // Cleanup audio on unmount
-      stopSolfeggioTone();
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
+      stopAllSounds();
     };
   }, [fetchBoard, fetchAffirmations]);
 
-  // Handle volume change
+  // Handle volume change - update gain nodes
   useEffect(() => {
-    if (gainNode) {
-      gainNode.gain.setValueAtTime(volume * 0.3, audioContext?.currentTime || 0);
+    if (gainNode && audioContext) {
+      gainNode.gain.setValueAtTime(volume * 0.3, audioContext.currentTime);
     }
-    if (audioRef.current) {
-      audioRef.current.volume = volume;
+    if (noiseGain && audioContext) {
+      noiseGain.gain.setValueAtTime(volume * 0.5, audioContext.currentTime);
     }
   }, [volume]);
 
@@ -222,63 +311,50 @@ export default function BoardEditorPage() {
   // Play/Stop Solfeggio frequency
   const toggleFrequency = (frequency) => {
     if (activeFrequency === frequency) {
-      stopSolfeggioTone();
+      stopAllSounds();
       setActiveFrequency(null);
+      setActiveSound(null);
       setIsPlaying(false);
     } else {
-      createSolfeggioTone(frequency);
-      setActiveFrequency(frequency);
-      setIsPlaying(true);
-      // Stop any playing zen sound
-      if (audioRef.current) {
-        audioRef.current.pause();
+      try {
+        createSolfeggioTone(frequency, volume);
+        setActiveFrequency(frequency);
+        setActiveSound(null);
+        setIsPlaying(true);
+        toast.success(language === 'ar' ? `تشغيل ${frequency}Hz` : `Playing ${frequency}Hz`);
+      } catch (err) {
+        console.error('Failed to play frequency:', err);
+        toast.error(language === 'ar' ? 'فشل تشغيل الصوت' : 'Failed to play sound');
       }
     }
   };
 
   // Play/Stop Zen sound
   const toggleZenSound = (sound) => {
-    if (audioRef.current && audioRef.current.src.includes(sound.id)) {
-      if (audioRef.current.paused) {
-        audioRef.current.play();
-        setIsPlaying(true);
-      } else {
-        audioRef.current.pause();
-        setIsPlaying(false);
-      }
-    } else {
-      // Stop any playing frequency
-      stopSolfeggioTone();
+    if (activeSound === sound.id) {
+      stopAllSounds();
+      setActiveSound(null);
       setActiveFrequency(null);
-      
-      if (!audioRef.current) {
-        audioRef.current = new Audio();
-        audioRef.current.loop = true;
-      }
-      audioRef.current.src = sound.url;
-      audioRef.current.volume = volume;
-      audioRef.current.play().catch(err => {
-        console.error('Audio play failed:', err);
-        toast.error('Failed to play audio');
-      });
-      setIsPlaying(true);
-    }
-    
-    // Update active sounds list
-    if (activeSounds.includes(sound.id)) {
-      setActiveSounds(activeSounds.filter(s => s !== sound.id));
+      setIsPlaying(false);
     } else {
-      setActiveSounds([...activeSounds, sound.id]);
+      try {
+        createAmbientSound(sound, volume);
+        setActiveSound(sound.id);
+        setActiveFrequency(null);
+        setIsPlaying(true);
+        toast.success(language === 'ar' ? `تشغيل ${sound.name_ar}` : `Playing ${sound.name}`);
+      } catch (err) {
+        console.error('Failed to play sound:', err);
+        toast.error(language === 'ar' ? 'فشل تشغيل الصوت' : 'Failed to play sound');
+      }
     }
   };
 
   // Stop all audio
   const stopAllAudio = () => {
-    stopSolfeggioTone();
+    stopAllSounds();
     setActiveFrequency(null);
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
+    setActiveSound(null);
     setIsPlaying(false);
   };
 
@@ -749,21 +825,21 @@ export default function BoardEditorPage() {
 
                 {/* Zen Sounds */}
                 <div>
-                  <h3 className="text-sm text-[#8A857A] mb-3">{language === 'ar' ? 'أصوات الطبيعة' : 'Zen Sounds'}</h3>
+                  <h3 className="text-sm text-[#8A857A] mb-3">{language === 'ar' ? 'أصوات الطبيعة' : 'Ambient Sounds'}</h3>
                   <div className="space-y-2">
                     {zenSounds.map(sound => (
                       <button
                         key={sound.id}
                         onClick={() => toggleZenSound(sound)}
                         className={`w-full p-3 rounded-xl text-start transition-all flex items-center justify-between ${
-                          activeSounds.includes(sound.id)
+                          activeSound === sound.id
                             ? 'bg-[#C4A77D]/20 text-[#C4A77D]'
                             : 'bg-[#141311] text-[#8A857A] hover:text-[#F5F0E6]'
                         }`}
                         data-testid={`sound-${sound.id}`}
                       >
                         <span>{language === 'ar' ? sound.name_ar : sound.name}</span>
-                        {activeSounds.includes(sound.id) && isPlaying && (
+                        {activeSound === sound.id && isPlaying && (
                           <div className="flex gap-0.5">
                             {[1,2,3,4,5].map(i => (
                               <div key={i} className="w-1 bg-[#C4A77D] rounded audio-bar" style={{ animationDelay: `${i * 0.1}s` }} />
