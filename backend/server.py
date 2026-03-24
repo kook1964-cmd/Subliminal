@@ -487,10 +487,54 @@ AFFIRMATIONS = {
     ]
 }
 
+class CustomAffirmationCreate(BaseModel):
+    text_en: str
+    text_ar: str
+
 @api_router.get("/affirmations")
-async def get_affirmations(language: str = Query("en")):
+async def get_affirmations(language: str = Query("en"), user: dict = Depends(get_current_user)):
     lang = language if language in AFFIRMATIONS else "en"
-    return {"affirmations": AFFIRMATIONS[lang]}
+    preset_affirmations = AFFIRMATIONS[lang]
+    
+    # Get user's custom affirmations
+    custom = await db.custom_affirmations.find(
+        {"user_id": user["id"]}, {"_id": 0}
+    ).to_list(100)
+    
+    custom_texts = [aff[f"text_{lang}"] for aff in custom if aff.get(f"text_{lang}")]
+    
+    return {
+        "affirmations": preset_affirmations,
+        "custom_affirmations": custom_texts,
+        "custom_affirmations_full": custom
+    }
+
+@api_router.post("/affirmations/custom")
+async def create_custom_affirmation(data: CustomAffirmationCreate, user: dict = Depends(get_current_user)):
+    affirmation_id = str(uuid.uuid4())
+    affirmation_doc = {
+        "id": affirmation_id,
+        "user_id": user["id"],
+        "text_en": data.text_en,
+        "text_ar": data.text_ar,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.custom_affirmations.insert_one(affirmation_doc)
+    return {"id": affirmation_id, "text_en": data.text_en, "text_ar": data.text_ar}
+
+@api_router.get("/affirmations/custom")
+async def get_custom_affirmations(user: dict = Depends(get_current_user)):
+    custom = await db.custom_affirmations.find(
+        {"user_id": user["id"]}, {"_id": 0}
+    ).to_list(100)
+    return {"custom_affirmations": custom}
+
+@api_router.delete("/affirmations/custom/{affirmation_id}")
+async def delete_custom_affirmation(affirmation_id: str, user: dict = Depends(get_current_user)):
+    result = await db.custom_affirmations.delete_one({"id": affirmation_id, "user_id": user["id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Affirmation not found")
+    return {"message": "Affirmation deleted"}
 
 # ==================== CONTACT ====================
 @api_router.post("/contact")

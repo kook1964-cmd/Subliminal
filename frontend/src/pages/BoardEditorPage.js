@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -12,14 +12,8 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from '../components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Slider } from '../components/ui/slider';
 import {
@@ -39,30 +33,13 @@ import {
   Search,
   Upload,
   X,
+  Square,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
-// Sample affirmations (from backend)
-const sampleAffirmations = {
-  en: [
-    "I am worthy of love and abundance",
-    "My mind is calm and peaceful",
-    "I attract success effortlessly",
-    "I am grateful for all that I have",
-    "Every day I grow stronger",
-  ],
-  ar: [
-    "أنا جدير بالحب والوفرة",
-    "عقلي هادئ ومسالم",
-    "أجذب النجاح بسهولة",
-    "أنا ممتن لكل ما لدي",
-    "كل يوم أصبح أقوى",
-  ]
-};
-
-// Solfeggio frequencies
+// Solfeggio frequencies with their healing properties
 const solfeggioFrequencies = [
   { frequency: 174, name: 'Pain Relief', name_ar: 'تخفيف الألم' },
   { frequency: 285, name: 'Healing Tissues', name_ar: 'شفاء الأنسجة' },
@@ -75,13 +52,13 @@ const solfeggioFrequencies = [
   { frequency: 963, name: 'Divine Connection', name_ar: 'الاتصال الإلهي' },
 ];
 
-// Zen sounds (placeholder URLs - would need actual audio files)
+// Zen sounds with free audio URLs
 const zenSounds = [
-  { id: 'ocean', name: 'Ocean Waves', name_ar: 'أمواج المحيط' },
-  { id: 'rain', name: 'Rainfall', name_ar: 'صوت المطر' },
-  { id: 'forest', name: 'Forest', name_ar: 'الغابة' },
-  { id: 'meditation', name: 'Meditation', name_ar: 'التأمل' },
-  { id: 'flute', name: 'Flute', name_ar: 'الناي' },
+  { id: 'ocean', name: 'Ocean Waves', name_ar: 'أمواج المحيط', url: 'https://cdn.pixabay.com/audio/2022/05/13/audio_257112b458.mp3' },
+  { id: 'rain', name: 'Rainfall', name_ar: 'صوت المطر', url: 'https://cdn.pixabay.com/audio/2022/10/30/audio_42a6acde7f.mp3' },
+  { id: 'forest', name: 'Forest Birds', name_ar: 'طيور الغابة', url: 'https://cdn.pixabay.com/audio/2022/03/15/audio_b97e61c833.mp3' },
+  { id: 'meditation', name: 'Meditation Bowl', name_ar: 'وعاء التأمل', url: 'https://cdn.pixabay.com/audio/2024/03/12/audio_3b0fa8c55c.mp3' },
+  { id: 'wind', name: 'Gentle Wind', name_ar: 'نسيم لطيف', url: 'https://cdn.pixabay.com/audio/2022/03/10/audio_4a249295c1.mp3' },
 ];
 
 // Background colors
@@ -90,6 +67,46 @@ const backgroundColors = [
   '#1b2838', '#2d132c', '#192a51', '#3b1c32', '#1e3d59',
 ];
 
+// Audio context for Solfeggio frequencies
+let audioContext = null;
+let oscillatorNode = null;
+let gainNode = null;
+
+const createSolfeggioTone = (frequency) => {
+  if (!audioContext) {
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  
+  // Stop any existing tone
+  if (oscillatorNode) {
+    oscillatorNode.stop();
+    oscillatorNode.disconnect();
+  }
+  
+  oscillatorNode = audioContext.createOscillator();
+  gainNode = audioContext.createGain();
+  
+  oscillatorNode.type = 'sine';
+  oscillatorNode.frequency.setValueAtTime(frequency, audioContext.currentTime);
+  
+  gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+  
+  oscillatorNode.connect(gainNode);
+  gainNode.connect(audioContext.destination);
+  
+  oscillatorNode.start();
+  
+  return oscillatorNode;
+};
+
+const stopSolfeggioTone = () => {
+  if (oscillatorNode) {
+    oscillatorNode.stop();
+    oscillatorNode.disconnect();
+    oscillatorNode = null;
+  }
+};
+
 export default function BoardEditorPage() {
   const { boardId } = useParams();
   const navigate = useNavigate();
@@ -97,6 +114,7 @@ export default function BoardEditorPage() {
   const { t, language } = useLanguage();
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
+  const audioRef = useRef(null);
 
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -106,7 +124,8 @@ export default function BoardEditorPage() {
   const [backgroundColor, setBackgroundColor] = useState('#0A0908');
   const [backgroundImage, setBackgroundImage] = useState('');
   const [backgroundType, setBackgroundType] = useState('color');
-  const [sounds, setSounds] = useState([]);
+  const [activeSounds, setActiveSounds] = useState([]);
+  const [activeFrequency, setActiveFrequency] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [addDialogType, setAddDialogType] = useState('image');
@@ -115,6 +134,11 @@ export default function BoardEditorPage() {
   const [searching, setSearching] = useState(false);
   const [newText, setNewText] = useState('');
   const [affirmations, setAffirmations] = useState([]);
+  const [customAffirmations, setCustomAffirmations] = useState([]);
+  const [showCustomAffirmationDialog, setShowCustomAffirmationDialog] = useState(false);
+  const [newAffirmationEn, setNewAffirmationEn] = useState('');
+  const [newAffirmationAr, setNewAffirmationAr] = useState('');
+  const [volume, setVolume] = useState(0.5);
 
   // Fetch board data
   const fetchBoard = useCallback(async () => {
@@ -130,7 +154,7 @@ export default function BoardEditorPage() {
       } else {
         setBackgroundColor(response.data.background_value || '#0A0908');
       }
-      setSounds(response.data.sounds || []);
+      setActiveSounds(response.data.sounds || []);
     } catch (error) {
       toast.error(t('error'));
       navigate('/dashboard');
@@ -142,17 +166,38 @@ export default function BoardEditorPage() {
   // Fetch affirmations
   const fetchAffirmations = useCallback(async () => {
     try {
-      const response = await axios.get(`${API}/affirmations?language=${language}`);
-      setAffirmations(response.data.affirmations || sampleAffirmations[language]);
+      const response = await axios.get(`${API}/affirmations?language=${language}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setAffirmations(response.data.affirmations || []);
+      setCustomAffirmations(response.data.custom_affirmations_full || []);
     } catch (error) {
-      setAffirmations(sampleAffirmations[language]);
+      console.error('Failed to fetch affirmations:', error);
     }
-  }, [language]);
+  }, [language, token]);
 
   useEffect(() => {
     fetchBoard();
     fetchAffirmations();
+    
+    return () => {
+      // Cleanup audio on unmount
+      stopSolfeggioTone();
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
   }, [fetchBoard, fetchAffirmations]);
+
+  // Handle volume change
+  useEffect(() => {
+    if (gainNode) {
+      gainNode.gain.setValueAtTime(volume * 0.3, audioContext?.currentTime || 0);
+    }
+    if (audioRef.current) {
+      audioRef.current.volume = volume;
+    }
+  }, [volume]);
 
   // Save board
   const saveBoard = async () => {
@@ -160,7 +205,7 @@ export default function BoardEditorPage() {
     try {
       await axios.put(`${API}/boards/${boardId}`, {
         elements,
-        sounds,
+        sounds: activeSounds,
         background_type: backgroundType,
         background_value: backgroundType === 'image' ? backgroundImage : backgroundColor,
       }, {
@@ -174,12 +219,74 @@ export default function BoardEditorPage() {
     }
   };
 
-  // Search images (using Unsplash proxy or similar)
+  // Play/Stop Solfeggio frequency
+  const toggleFrequency = (frequency) => {
+    if (activeFrequency === frequency) {
+      stopSolfeggioTone();
+      setActiveFrequency(null);
+      setIsPlaying(false);
+    } else {
+      createSolfeggioTone(frequency);
+      setActiveFrequency(frequency);
+      setIsPlaying(true);
+      // Stop any playing zen sound
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    }
+  };
+
+  // Play/Stop Zen sound
+  const toggleZenSound = (sound) => {
+    if (audioRef.current && audioRef.current.src.includes(sound.id)) {
+      if (audioRef.current.paused) {
+        audioRef.current.play();
+        setIsPlaying(true);
+      } else {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      }
+    } else {
+      // Stop any playing frequency
+      stopSolfeggioTone();
+      setActiveFrequency(null);
+      
+      if (!audioRef.current) {
+        audioRef.current = new Audio();
+        audioRef.current.loop = true;
+      }
+      audioRef.current.src = sound.url;
+      audioRef.current.volume = volume;
+      audioRef.current.play().catch(err => {
+        console.error('Audio play failed:', err);
+        toast.error('Failed to play audio');
+      });
+      setIsPlaying(true);
+    }
+    
+    // Update active sounds list
+    if (activeSounds.includes(sound.id)) {
+      setActiveSounds(activeSounds.filter(s => s !== sound.id));
+    } else {
+      setActiveSounds([...activeSounds, sound.id]);
+    }
+  };
+
+  // Stop all audio
+  const stopAllAudio = () => {
+    stopSolfeggioTone();
+    setActiveFrequency(null);
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+    setIsPlaying(false);
+  };
+
+  // Search images
   const searchImages = async () => {
     if (!imageSearchQuery.trim()) return;
     setSearching(true);
     try {
-      // Using Unsplash source for demo - in production use proper API
       const results = [
         `https://source.unsplash.com/400x300/?${encodeURIComponent(imageSearchQuery)},1`,
         `https://source.unsplash.com/400x300/?${encodeURIComponent(imageSearchQuery)},2`,
@@ -236,31 +343,51 @@ export default function BoardEditorPage() {
     setNewText('');
   };
 
+  // Create custom affirmation
+  const createCustomAffirmation = async () => {
+    if (!newAffirmationEn.trim() && !newAffirmationAr.trim()) return;
+    
+    try {
+      await axios.post(`${API}/affirmations/custom`, {
+        text_en: newAffirmationEn || newAffirmationAr,
+        text_ar: newAffirmationAr || newAffirmationEn,
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      
+      toast.success(language === 'ar' ? 'تم إضافة التأكيد' : 'Affirmation added');
+      setShowCustomAffirmationDialog(false);
+      setNewAffirmationEn('');
+      setNewAffirmationAr('');
+      fetchAffirmations();
+    } catch (error) {
+      toast.error(t('error'));
+    }
+  };
+
+  // Delete custom affirmation
+  const deleteCustomAffirmation = async (id) => {
+    try {
+      await axios.delete(`${API}/affirmations/custom/${id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      fetchAffirmations();
+      toast.success(t('success'));
+    } catch (error) {
+      toast.error(t('error'));
+    }
+  };
+
   // Handle file upload
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const response = await axios.post(`${API}/upload`, formData, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'multipart/form-data'
-        }
-      });
-      
-      // Create a blob URL for the uploaded file
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        addImageElement(e.target.result);
-      };
-      reader.readAsDataURL(file);
-    } catch (error) {
-      toast.error(t('error'));
-    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      addImageElement(ev.target.result);
+    };
+    reader.readAsDataURL(file);
   };
 
   // Delete element
@@ -274,15 +401,6 @@ export default function BoardEditorPage() {
     setElements(elements.map(el => 
       el.id === elementId ? { ...el, ...updates } : el
     ));
-  };
-
-  // Element drag
-  const handleElementDrag = (elementId, e) => {
-    if (!canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    updateElement(elementId, { x, y });
   };
 
   if (loading) {
@@ -316,6 +434,19 @@ export default function BoardEditorPage() {
         </div>
         
         <div className="flex items-center gap-2">
+          {/* Audio Controls */}
+          {isPlaying && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={stopAllAudio}
+              className="text-[#C4A77D]"
+              data-testid="stop-audio-btn"
+            >
+              <Square className="w-4 h-4" />
+            </Button>
+          )}
+          
           <Button
             onClick={() => navigate(`/take5/${boardId}`)}
             variant="outline"
@@ -503,11 +634,11 @@ export default function BoardEditorPage() {
                 {/* Selected element properties */}
                 {selectedElement && (
                   <div className="mt-6 p-4 bg-[#141311] rounded-2xl space-y-4">
-                    <h3 className="text-sm text-[#8A857A]">Element Properties</h3>
+                    <h3 className="text-sm text-[#8A857A]">{language === 'ar' ? 'خصائص العنصر' : 'Element Properties'}</h3>
                     {elements.find(el => el.id === selectedElement)?.type === 'text' && (
                       <>
                         <div>
-                          <label className="text-xs text-[#8A857A] mb-2 block">Font Size</label>
+                          <label className="text-xs text-[#8A857A] mb-2 block">{language === 'ar' ? 'حجم الخط' : 'Font Size'}</label>
                           <Slider
                             value={[elements.find(el => el.id === selectedElement)?.fontSize || 24]}
                             min={12}
@@ -517,7 +648,7 @@ export default function BoardEditorPage() {
                           />
                         </div>
                         <div>
-                          <label className="text-xs text-[#8A857A] mb-2 block">Color</label>
+                          <label className="text-xs text-[#8A857A] mb-2 block">{language === 'ar' ? 'اللون' : 'Color'}</label>
                           <div className="flex gap-2 flex-wrap">
                             {['#F5F0E6', '#C4A77D', '#8A857A', '#4ADE80', '#60A5FA', '#F87171'].map(color => (
                               <button
@@ -572,7 +703,7 @@ export default function BoardEditorPage() {
                     className="w-full border-white/10 text-[#8A857A] hover:text-[#F5F0E6] rounded-xl h-12"
                   >
                     <Upload className="w-5 h-5 me-2" />
-                    Upload Background
+                    {language === 'ar' ? 'رفع خلفية' : 'Upload Background'}
                   </Button>
                   <input
                     ref={fileInputRef}
@@ -596,53 +727,76 @@ export default function BoardEditorPage() {
 
               {/* Sound Tab */}
               <TabsContent value="sound" className="space-y-4">
+                {/* Volume Control */}
+                <div className="p-4 bg-[#141311] rounded-2xl">
+                  <div className="flex items-center justify-between mb-3">
+                    <label className="text-sm text-[#8A857A]">{language === 'ar' ? 'مستوى الصوت' : 'Volume'}</label>
+                    <span className="text-sm text-[#C4A77D]">{Math.round(volume * 100)}%</span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <VolumeX className="w-4 h-4 text-[#8A857A]" />
+                    <Slider
+                      value={[volume]}
+                      min={0}
+                      max={1}
+                      step={0.1}
+                      onValueChange={(value) => setVolume(value[0])}
+                      className="flex-1"
+                    />
+                    <Volume2 className="w-4 h-4 text-[#8A857A]" />
+                  </div>
+                </div>
+
+                {/* Zen Sounds */}
                 <div>
-                  <h3 className="text-sm text-[#8A857A] mb-3">Zen Sounds</h3>
+                  <h3 className="text-sm text-[#8A857A] mb-3">{language === 'ar' ? 'أصوات الطبيعة' : 'Zen Sounds'}</h3>
                   <div className="space-y-2">
                     {zenSounds.map(sound => (
                       <button
                         key={sound.id}
-                        className={`w-full p-3 rounded-xl text-start transition-all ${
-                          sounds.includes(sound.id)
+                        onClick={() => toggleZenSound(sound)}
+                        className={`w-full p-3 rounded-xl text-start transition-all flex items-center justify-between ${
+                          activeSounds.includes(sound.id)
                             ? 'bg-[#C4A77D]/20 text-[#C4A77D]'
                             : 'bg-[#141311] text-[#8A857A] hover:text-[#F5F0E6]'
                         }`}
-                        onClick={() => {
-                          if (sounds.includes(sound.id)) {
-                            setSounds(sounds.filter(s => s !== sound.id));
-                          } else {
-                            setSounds([...sounds, sound.id]);
-                          }
-                        }}
+                        data-testid={`sound-${sound.id}`}
                       >
-                        {language === 'ar' ? sound.name_ar : sound.name}
+                        <span>{language === 'ar' ? sound.name_ar : sound.name}</span>
+                        {activeSounds.includes(sound.id) && isPlaying && (
+                          <div className="flex gap-0.5">
+                            {[1,2,3,4,5].map(i => (
+                              <div key={i} className="w-1 bg-[#C4A77D] rounded audio-bar" style={{ animationDelay: `${i * 0.1}s` }} />
+                            ))}
+                          </div>
+                        )}
                       </button>
                     ))}
                   </div>
                 </div>
                 
+                {/* Solfeggio Frequencies */}
                 <div>
-                  <h3 className="text-sm text-[#8A857A] mb-3">Solfeggio Frequencies</h3>
+                  <h3 className="text-sm text-[#8A857A] mb-3">{language === 'ar' ? 'ترددات سولفيجيو' : 'Solfeggio Frequencies'}</h3>
                   <div className="space-y-2">
                     {solfeggioFrequencies.map(freq => (
                       <button
                         key={freq.frequency}
-                        className={`w-full p-3 rounded-xl text-start transition-all ${
-                          sounds.includes(`solfeggio-${freq.frequency}`)
+                        onClick={() => toggleFrequency(freq.frequency)}
+                        className={`w-full p-3 rounded-xl text-start transition-all flex items-center justify-between ${
+                          activeFrequency === freq.frequency
                             ? 'bg-[#C4A77D]/20 text-[#C4A77D]'
                             : 'bg-[#141311] text-[#8A857A] hover:text-[#F5F0E6]'
                         }`}
-                        onClick={() => {
-                          const id = `solfeggio-${freq.frequency}`;
-                          if (sounds.includes(id)) {
-                            setSounds(sounds.filter(s => s !== id));
-                          } else {
-                            setSounds([...sounds, id]);
-                          }
-                        }}
+                        data-testid={`freq-${freq.frequency}`}
                       >
-                        <span className="text-[#C4A77D] font-mono me-2">{freq.frequency}Hz</span>
-                        {language === 'ar' ? freq.name_ar : freq.name}
+                        <div>
+                          <span className="text-[#C4A77D] font-mono me-2">{freq.frequency}Hz</span>
+                          <span>{language === 'ar' ? freq.name_ar : freq.name}</span>
+                        </div>
+                        {activeFrequency === freq.frequency && (
+                          <div className="w-3 h-3 rounded-full bg-[#C4A77D] animate-pulse" />
+                        )}
                       </button>
                     ))}
                   </div>
@@ -661,9 +815,10 @@ export default function BoardEditorPage() {
               {addDialogType === 'image' && t('addImage')}
               {addDialogType === 'text' && t('addText')}
               {addDialogType === 'affirmation' && t('addAffirmation')}
-              {addDialogType === 'background' && t('background')}
-              {addDialogType === 'sound' && t('sounds')}
             </DialogTitle>
+            <DialogDescription className="text-[#8A857A]">
+              {addDialogType === 'affirmation' && (language === 'ar' ? 'اختر من التأكيدات المعدة مسبقًا أو أضف تأكيداتك الخاصة' : 'Choose from preset affirmations or add your own')}
+            </DialogDescription>
           </DialogHeader>
 
           {/* Image Search */}
@@ -671,7 +826,7 @@ export default function BoardEditorPage() {
             <div className="space-y-4">
               <div className="flex gap-2">
                 <Input
-                  placeholder="Search images..."
+                  placeholder={language === 'ar' ? 'ابحث عن صور...' : 'Search images...'}
                   value={imageSearchQuery}
                   onChange={(e) => setImageSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && searchImages()}
@@ -707,7 +862,7 @@ export default function BoardEditorPage() {
                   className="w-full border-white/10 text-[#8A857A] hover:text-[#F5F0E6] rounded-xl"
                 >
                   <Upload className="w-5 h-5 me-2" />
-                  Upload from device
+                  {language === 'ar' ? 'رفع من الجهاز' : 'Upload from device'}
                 </Button>
                 <input
                   id="image-upload"
@@ -724,7 +879,7 @@ export default function BoardEditorPage() {
           {addDialogType === 'text' && (
             <div className="space-y-4">
               <Textarea
-                placeholder="Enter your text..."
+                placeholder={language === 'ar' ? 'اكتب النص الخاص بك...' : 'Enter your text...'}
                 value={newText}
                 onChange={(e) => setNewText(e.target.value)}
                 className="bg-[#0A0908] border-white/10 text-[#F5F0E6] rounded-xl min-h-[100px]"
@@ -741,18 +896,114 @@ export default function BoardEditorPage() {
 
           {/* Affirmations */}
           {addDialogType === 'affirmation' && (
-            <div className="space-y-2 max-h-[400px] overflow-y-auto">
-              {affirmations.map((affirmation, index) => (
-                <button
-                  key={index}
-                  onClick={() => addTextElement(affirmation, true)}
-                  className="w-full p-4 text-start rounded-xl bg-[#0A0908] text-[#F5F0E6] hover:bg-[#1a1917] transition-all border border-white/5"
-                >
-                  "{affirmation}"
-                </button>
-              ))}
+            <div className="space-y-4">
+              {/* Add Custom Affirmation Button */}
+              <Button
+                onClick={() => setShowCustomAffirmationDialog(true)}
+                className="w-full bg-[#C4A77D] text-[#0A0908] rounded-xl h-12"
+                data-testid="add-custom-affirmation-btn"
+              >
+                <Plus className="w-5 h-5 me-2" />
+                {language === 'ar' ? 'إضافة تأكيد خاص' : 'Add Custom Affirmation'}
+              </Button>
+
+              {/* Custom Affirmations */}
+              {customAffirmations.length > 0 && (
+                <div className="space-y-2">
+                  <h4 className="text-sm text-[#C4A77D]">{language === 'ar' ? 'تأكيداتك' : 'Your Affirmations'}</h4>
+                  {customAffirmations.map((aff) => (
+                    <div key={aff.id} className="flex items-center gap-2">
+                      <button
+                        onClick={() => addTextElement(language === 'ar' ? aff.text_ar : aff.text_en, true)}
+                        className="flex-1 p-4 text-start rounded-xl bg-[#C4A77D]/10 text-[#F5F0E6] hover:bg-[#C4A77D]/20 transition-all border border-[#C4A77D]/30"
+                      >
+                        "{language === 'ar' ? aff.text_ar : aff.text_en}"
+                      </button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => deleteCustomAffirmation(aff.id)}
+                        className="text-red-400 hover:text-red-300 hover:bg-red-400/10"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Preset Affirmations */}
+              <div className="space-y-2 max-h-[300px] overflow-y-auto">
+                <h4 className="text-sm text-[#8A857A]">{language === 'ar' ? 'تأكيدات جاهزة' : 'Preset Affirmations'}</h4>
+                {affirmations.map((affirmation, index) => (
+                  <button
+                    key={index}
+                    onClick={() => addTextElement(affirmation, true)}
+                    className="w-full p-4 text-start rounded-xl bg-[#0A0908] text-[#F5F0E6] hover:bg-[#1a1917] transition-all border border-white/5"
+                  >
+                    "{affirmation}"
+                  </button>
+                ))}
+              </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Custom Affirmation Dialog */}
+      <Dialog open={showCustomAffirmationDialog} onOpenChange={setShowCustomAffirmationDialog}>
+        <DialogContent className="bg-[#141311] border-white/10 max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-[#F5F0E6]">
+              {language === 'ar' ? 'إضافة تأكيد خاص' : 'Add Custom Affirmation'}
+            </DialogTitle>
+            <DialogDescription className="text-[#8A857A]">
+              {language === 'ar' ? 'أدخل تأكيدك بالإنجليزية والعربية' : 'Enter your affirmation in English and Arabic'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-4">
+            <div>
+              <label className="text-sm text-[#8A857A] mb-2 block">English</label>
+              <Textarea
+                placeholder="I am worthy of all good things..."
+                value={newAffirmationEn}
+                onChange={(e) => setNewAffirmationEn(e.target.value)}
+                className="bg-[#0A0908] border-white/10 text-[#F5F0E6] rounded-xl"
+                data-testid="affirmation-en-input"
+              />
+            </div>
+            
+            <div>
+              <label className="text-sm text-[#8A857A] mb-2 block">العربية</label>
+              <Textarea
+                placeholder="أنا جدير بكل الأشياء الجيدة..."
+                value={newAffirmationAr}
+                onChange={(e) => setNewAffirmationAr(e.target.value)}
+                className="bg-[#0A0908] border-white/10 text-[#F5F0E6] rounded-xl"
+                dir="rtl"
+                data-testid="affirmation-ar-input"
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                onClick={() => setShowCustomAffirmationDialog(false)}
+                className="flex-1 border-white/10 text-[#8A857A] hover:text-[#F5F0E6] rounded-full"
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                onClick={createCustomAffirmation}
+                disabled={!newAffirmationEn.trim() && !newAffirmationAr.trim()}
+                className="flex-1 bg-[#C4A77D] hover:bg-[#C4A77D]/90 text-[#0A0908] rounded-full"
+                data-testid="save-affirmation-btn"
+              >
+                {t('save')}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
