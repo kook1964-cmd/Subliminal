@@ -6,45 +6,55 @@ import { Slider } from '../components/ui/slider';
 import { MainLayout } from '../components/MainLayout';
 import { Play, Pause, RotateCcw } from 'lucide-react';
 
-const PHASES = ['inhale', 'hold1', 'exhale', 'hold2'];
-const PHASE_DURATION = 4000; // 4 seconds per phase
+const PHASE_DURATION = 4; // 4 seconds per phase
+const PHASES = [
+  { key: 'inhale', labelEn: 'Inhale', labelAr: 'شهيق' },
+  { key: 'hold1', labelEn: 'Hold', labelAr: 'احتفظ' },
+  { key: 'exhale', labelEn: 'Exhale', labelAr: 'زفير' },
+  { key: 'hold2', labelEn: 'Wait', labelAr: 'انتظر' },
+];
 
 export default function BoxBreathingPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   
   const [isActive, setIsActive] = useState(false);
   const [currentPhase, setCurrentPhase] = useState(0);
+  const [secondsInPhase, setSecondsInPhase] = useState(0);
   const [cycles, setCycles] = useState(4);
   const [completedCycles, setCompletedCycles] = useState(0);
   const [useCustomDuration, setUseCustomDuration] = useState(false);
   const [customDuration, setCustomDuration] = useState(5); // minutes
   const [elapsedTime, setElapsedTime] = useState(0);
   
-  const phaseTimerRef = useRef(null);
-  const elapsedTimerRef = useRef(null);
+  const timerRef = useRef(null);
 
   useEffect(() => {
     if (!isActive) return;
 
-    // Phase timer
-    phaseTimerRef.current = setInterval(() => {
-      setCurrentPhase(prev => {
-        const next = (prev + 1) % 4;
-        if (next === 0) {
-          setCompletedCycles(c => {
-            const newCount = c + 1;
-            if (!useCustomDuration && newCount >= cycles) {
-              setIsActive(false);
+    timerRef.current = setInterval(() => {
+      setSecondsInPhase(prev => {
+        const next = prev + 1;
+        if (next >= PHASE_DURATION) {
+          // Move to next phase
+          setCurrentPhase(phase => {
+            const nextPhase = (phase + 1) % 4;
+            if (nextPhase === 0) {
+              // Completed a full cycle
+              setCompletedCycles(c => {
+                const newCount = c + 1;
+                if (!useCustomDuration && newCount >= cycles) {
+                  setIsActive(false);
+                }
+                return newCount;
+              });
             }
-            return newCount;
+            return nextPhase;
           });
+          return 0;
         }
         return next;
       });
-    }, PHASE_DURATION);
-
-    // Elapsed time timer
-    elapsedTimerRef.current = setInterval(() => {
+      
       setElapsedTime(prev => {
         const next = prev + 1;
         if (useCustomDuration && next >= customDuration * 60) {
@@ -55,14 +65,14 @@ export default function BoxBreathingPage() {
     }, 1000);
 
     return () => {
-      if (phaseTimerRef.current) clearInterval(phaseTimerRef.current);
-      if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
+      if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [isActive, cycles, useCustomDuration, customDuration]);
 
   const startBreathing = () => {
     setIsActive(true);
     setCurrentPhase(0);
+    setSecondsInPhase(0);
     setCompletedCycles(0);
     setElapsedTime(0);
   };
@@ -74,30 +84,9 @@ export default function BoxBreathingPage() {
   const resetBreathing = () => {
     setIsActive(false);
     setCurrentPhase(0);
+    setSecondsInPhase(0);
     setCompletedCycles(0);
     setElapsedTime(0);
-  };
-
-  const getPhaseText = () => {
-    const phase = PHASES[currentPhase];
-    switch (phase) {
-      case 'inhale': return t('inhale');
-      case 'exhale': return t('exhale');
-      case 'hold1':
-      case 'hold2': return t('hold');
-      default: return '';
-    }
-  };
-
-  const getBreathingScale = () => {
-    const phase = PHASES[currentPhase];
-    switch (phase) {
-      case 'inhale': return 1.5;
-      case 'exhale': return 0.8;
-      case 'hold1': return 1.5;
-      case 'hold2': return 0.8;
-      default: return 1;
-    }
   };
 
   const formatTime = (seconds) => {
@@ -106,13 +95,31 @@ export default function BoxBreathingPage() {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  const getPhaseLabel = () => {
+    const phase = PHASES[currentPhase];
+    return language === 'ar' ? phase.labelAr : phase.labelEn;
+  };
+
+  // Calculate progress for each side of the box (0-100)
+  const getProgress = () => {
+    const progressInPhase = ((secondsInPhase + 1) / PHASE_DURATION) * 100;
+    return {
+      top: currentPhase === 0 ? progressInPhase : currentPhase > 0 ? 100 : 0,
+      right: currentPhase === 1 ? progressInPhase : currentPhase > 1 ? 100 : 0,
+      bottom: currentPhase === 2 ? progressInPhase : currentPhase > 2 ? 100 : 0,
+      left: currentPhase === 3 ? progressInPhase : 0,
+    };
+  };
+
+  const progress = getProgress();
+
   return (
     <MainLayout>
       <div className="min-h-screen flex flex-col items-center justify-center p-8" data-testid="breathing-page">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-12"
+          className="text-center mb-8"
         >
           <h1 className="text-4xl sm:text-5xl font-light text-[#F5F0E6] mb-4">
             {t('boxBreathing')}
@@ -122,48 +129,142 @@ export default function BoxBreathingPage() {
           </p>
         </motion.div>
 
-        {/* Breathing Circle */}
-        <div className="relative w-64 h-64 sm:w-80 sm:h-80 mb-12">
-          {/* Outer glow */}
-          <motion.div
-            className="absolute inset-0 rounded-full"
-            style={{
-              background: 'radial-gradient(circle, rgba(196,167,125,0.1) 0%, transparent 70%)',
-            }}
-            animate={{ scale: isActive ? getBreathingScale() : 1 }}
-            transition={{ duration: PHASE_DURATION / 1000, ease: 'easeInOut' }}
-          />
-          
-          {/* Main circle */}
-          <motion.div
-            className="absolute inset-4 rounded-full border-2 border-[#C4A77D]/30 flex items-center justify-center"
-            animate={{ scale: isActive ? getBreathingScale() : 1 }}
-            transition={{ duration: PHASE_DURATION / 1000, ease: 'easeInOut' }}
-          >
-            <motion.div
-              className="w-3/4 h-3/4 rounded-full bg-[#C4A77D]/10 flex items-center justify-center"
-              animate={{ scale: isActive ? getBreathingScale() : 1 }}
-              transition={{ duration: PHASE_DURATION / 1000, ease: 'easeInOut' }}
-            >
-              <motion.div
-                className="w-3/4 h-3/4 rounded-full bg-[#C4A77D]/20 flex items-center justify-center"
-                animate={{ scale: isActive ? getBreathingScale() : 1 }}
-                transition={{ duration: PHASE_DURATION / 1000, ease: 'easeInOut' }}
-              >
-                <AnimatePresence mode="wait">
-                  <motion.span
-                    key={currentPhase}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    className="text-2xl sm:text-3xl font-light text-[#C4A77D]"
-                  >
-                    {isActive ? getPhaseText() : ''}
-                  </motion.span>
-                </AnimatePresence>
-              </motion.div>
-            </motion.div>
-          </motion.div>
+        {/* Box Breathing Visualization */}
+        <div className="relative w-72 h-72 sm:w-80 sm:h-80 mb-8">
+          {/* The Box Container */}
+          <div className="absolute inset-0">
+            {/* Background Box */}
+            <div className="absolute inset-4 border-2 border-[#24221F] rounded-lg" />
+            
+            {/* Progress Lines */}
+            <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100">
+              {/* Top line - Inhale */}
+              <line
+                x1="10" y1="10" x2="90" y2="10"
+                stroke="#24221F"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <motion.line
+                x1="10" y1="10" 
+                x2={10 + (80 * progress.top / 100)} 
+                y2="10"
+                stroke={currentPhase === 0 ? "#C4A77D" : "#4A4743"}
+                strokeWidth="3"
+                strokeLinecap="round"
+                initial={false}
+              />
+              
+              {/* Right line - Hold */}
+              <line
+                x1="90" y1="10" x2="90" y2="90"
+                stroke="#24221F"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <motion.line
+                x1="90" y1="10" 
+                x2="90" 
+                y2={10 + (80 * progress.right / 100)}
+                stroke={currentPhase === 1 ? "#C4A77D" : "#4A4743"}
+                strokeWidth="3"
+                strokeLinecap="round"
+                initial={false}
+              />
+              
+              {/* Bottom line - Exhale (right to left) */}
+              <line
+                x1="90" y1="90" x2="10" y2="90"
+                stroke="#24221F"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <motion.line
+                x1="90" y1="90" 
+                x2={90 - (80 * progress.bottom / 100)} 
+                y2="90"
+                stroke={currentPhase === 2 ? "#C4A77D" : "#4A4743"}
+                strokeWidth="3"
+                strokeLinecap="round"
+                initial={false}
+              />
+              
+              {/* Left line - Wait (bottom to top) */}
+              <line
+                x1="10" y1="90" x2="10" y2="10"
+                stroke="#24221F"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <motion.line
+                x1="10" y1="90" 
+                x2="10" 
+                y2={90 - (80 * progress.left / 100)}
+                stroke={currentPhase === 3 ? "#C4A77D" : "#4A4743"}
+                strokeWidth="3"
+                strokeLinecap="round"
+                initial={false}
+              />
+
+              {/* Corner dots */}
+              <circle cx="10" cy="10" r="3" fill={currentPhase >= 0 ? "#C4A77D" : "#24221F"} />
+              <circle cx="90" cy="10" r="3" fill={currentPhase >= 1 ? "#C4A77D" : "#24221F"} />
+              <circle cx="90" cy="90" r="3" fill={currentPhase >= 2 ? "#C4A77D" : "#24221F"} />
+              <circle cx="10" cy="90" r="3" fill={currentPhase >= 3 ? "#C4A77D" : "#24221F"} />
+            </svg>
+
+            {/* Phase Labels on each side */}
+            <div className="absolute -top-8 left-1/2 -translate-x-1/2 text-sm text-[#8A857A]">
+              {language === 'ar' ? 'شهيق' : 'Inhale'}
+            </div>
+            <div className="absolute top-1/2 -right-16 -translate-y-1/2 text-sm text-[#8A857A]">
+              {language === 'ar' ? 'احتفظ' : 'Hold'}
+            </div>
+            <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 text-sm text-[#8A857A]">
+              {language === 'ar' ? 'زفير' : 'Exhale'}
+            </div>
+            <div className="absolute top-1/2 -left-14 -translate-y-1/2 text-sm text-[#8A857A]">
+              {language === 'ar' ? 'انتظر' : 'Wait'}
+            </div>
+
+            {/* Center Content */}
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              {isActive ? (
+                <>
+                  {/* Current Count */}
+                  <AnimatePresence mode="wait">
+                    <motion.span
+                      key={secondsInPhase}
+                      initial={{ opacity: 0, scale: 0.5 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.5 }}
+                      transition={{ duration: 0.2 }}
+                      className="text-7xl sm:text-8xl font-light text-[#C4A77D]"
+                    >
+                      {secondsInPhase + 1}
+                    </motion.span>
+                  </AnimatePresence>
+                  
+                  {/* Phase Label */}
+                  <AnimatePresence mode="wait">
+                    <motion.span
+                      key={currentPhase}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className="text-xl text-[#F5F0E6] mt-2"
+                    >
+                      {getPhaseLabel()}
+                    </motion.span>
+                  </AnimatePresence>
+                </>
+              ) : (
+                <span className="text-2xl text-[#8A857A]">
+                  {language === 'ar' ? 'جاهز' : 'Ready'}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Stats */}
@@ -244,6 +345,15 @@ export default function BoxBreathingPage() {
                   />
                 </>
               )}
+            </div>
+
+            {/* Breathing Pattern Info */}
+            <div className="p-4 bg-[#141311] rounded-2xl">
+              <p className="text-center text-sm text-[#8A857A]">
+                {language === 'ar' 
+                  ? '4 ثوانٍ شهيق → 4 ثوانٍ احتفظ → 4 ثوانٍ زفير → 4 ثوانٍ انتظر'
+                  : '4s Inhale → 4s Hold → 4s Exhale → 4s Wait'}
+              </p>
             </div>
 
             <Button
